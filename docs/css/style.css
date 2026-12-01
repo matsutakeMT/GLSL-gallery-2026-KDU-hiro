@@ -176,6 +176,7 @@ body.capture-mode .info {
   position: fixed;
   bottom: max(12px, env(safe-area-inset-bottom));
   right: max(12px, env(safe-area-inset-right));
+  max-width: min(70%, calc(100% - 24px));
   color: var(--fg);
   background: rgba(0, 0, 0, 0.5);
   padding: 6px 12px;
