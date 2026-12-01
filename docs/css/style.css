@@ -111,10 +111,19 @@ header p {
   background: #000;
 }
 
-.viewer canvas {
+.viewer canvas,
+.viewer video {
   width: 100%;
   height: 100%;
   display: block;
+}
+
+/* js/view.js swaps the canvas for a <video> on touch devices (plays
+   docs/movie/<id>.mp4 instead of live WebGL rendering), so it needs
+   object-fit to fill the screen the same way the shader canvas does. */
+.viewer video {
+  object-fit: cover;
+  background: #000;
 }
 
 .viewer .back {
