@@ -27,6 +27,27 @@ function isMobileLike() {
   return window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 }
 
+// shaders/<id>/sounds.mp3 is optional background audio for the piece and
+// loops for as long as the viewer stays on the page. Browsers block
+// autoplay with sound until a user gesture, so if the initial play() is
+// rejected we retry on the first click/tap/keypress.
+async function setupAudio(id) {
+  const src = `shaders/${encodeURIComponent(id)}/sounds.mp3`;
+  try {
+    const res = await fetch(src, { method: "HEAD", cache: "no-store" });
+    if (!res.ok) return;
+  } catch {
+    return;
+  }
+  const audio = new Audio(src);
+  audio.loop = true;
+  audio.play().catch(() => {
+    const resume = () => audio.play().catch(() => {});
+    document.addEventListener("pointerdown", resume, { once: true });
+    document.addEventListener("keydown", resume, { once: true });
+  });
+}
+
 // Resolves with a ready-to-play <video> for docs/movie/<id>.mp4, or null if
 // no movie exists yet for this shader, so the caller can fall back to the
 // live WebGL renderer.
@@ -70,6 +91,8 @@ async function main() {
   const meta = await shaderJsonRes.json();
 
   setInfo(info, { title: meta.title || id, author: meta.author, description: meta.description });
+
+  if (!capture) setupAudio(id);
 
   if (!capture && isMobileLike()) {
     const video = await loadMobileVideo(id);

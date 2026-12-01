@@ -97,6 +97,10 @@ MOVIE_DURATION=10 MOVIE_FPS=24 npm run build:movies
 
 **スマホでの軽量化**: `view.html` はタッチ主体のデバイス(`matchMedia("(hover: none) and (pointer: coarse)")`)で開かれた場合、WebGLでのリアルタイム描画を行わず、代わりに対応する `docs/movie/<id>.mp4` を `<video autoplay loop muted playsinline>` で再生する(スマホのGPUでシェーダーをリアルタイム描画するのは負荷・電池消費が大きいため)。該当シェーダーの mp4 が未生成の場合は通常のWebGL描画にフォールバックする。
 
+## BGM(docs/shaders/<id>/sounds.mp3)
+
+シェーダーのフォルダに `sounds.mp3` を置くと、`view.html` でその作品を開いている間ループ再生される(動画再生/WebGL描画どちらの場合でも有効)。ファイルが無いシェーダーは何も再生されない。ブラウザの自動再生制限により音声付きの再生はユーザー操作なしに始められないことがあるため、最初の再生が拒否された場合は最初のクリック/タップ/キー入力で再生を再試行する。
+
 ## デプロイ
 
 `main` ブランチへの push で GitHub Actions が `list.json` とサムネイルを再生成し、`docs/` を GitHub Pages にデプロイする。リポジトリの Settings → Pages で Source を "GitHub Actions" に設定しておくこと。
