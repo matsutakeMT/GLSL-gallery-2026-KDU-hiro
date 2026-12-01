@@ -27,35 +27,77 @@ function isMobileLike() {
   return window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 }
 
+const AUDIO_ERROR_NAMES = {
+  1: "ABORTED",
+  2: "NETWORK",
+  3: "DECODE",
+  4: "SRC_NOT_SUPPORTED",
+};
+
 // shaders/<id>/sounds.mp3 is optional background audio for the piece and
 // loops for as long as the viewer stays on the page. Browsers block
 // autoplay with sound until a user gesture, so if the initial play() is
-// rejected we retry on the first click/tap/keypress.
+// rejected we retry on the first click/tap/keypress. Every failure reason
+// is both logged and shown on screen (as the .sound-hint text) so it can be
+// diagnosed on a phone with no devtools attached.
 async function setupAudio(id) {
   const src = `shaders/${encodeURIComponent(id)}/sounds.mp3`;
+
+  let hint = null;
+  const showStatus = (text) => {
+    if (!hint) {
+      hint = document.createElement("div");
+      hint.className = "sound-hint";
+      document.body.appendChild(hint);
+    }
+    hint.textContent = text;
+  };
+  const hideStatus = () => {
+    if (hint) {
+      hint.remove();
+      hint = null;
+    }
+  };
+
+  let res;
   try {
-    const res = await fetch(src, { method: "HEAD", cache: "no-store" });
-    if (!res.ok) return;
-  } catch {
+    res = await fetch(src, { method: "HEAD", cache: "no-store" });
+  } catch (err) {
+    console.warn(`sounds.mp3: HEAD request failed (${err.message})`);
     return;
   }
+  if (!res.ok) {
+    // 404 just means this shader has no sounds.mp3 — not worth surfacing.
+    if (res.status !== 404) {
+      console.warn(`sounds.mp3: HEAD request returned ${res.status}`);
+      showStatus(`🔈 音声の読み込みエラー (HTTP ${res.status})`);
+    }
+    return;
+  }
+
   const audio = new Audio(src);
   audio.loop = true;
-  audio.play().catch(() => {
-    // Autoplay-with-sound is blocked until the page sees a user gesture, so
-    // without a visible cue the audio just silently never starts. Show a
-    // hint and remove it once playback actually begins.
-    const hint = document.createElement("div");
-    hint.className = "sound-hint";
-    hint.textContent = "🔈 タップして音を再生";
-    document.body.appendChild(hint);
+  audio.addEventListener("error", () => {
+    const name = AUDIO_ERROR_NAMES[audio.error?.code] || `code ${audio.error?.code}`;
+    console.warn(`sounds.mp3: playback error (${name})`);
+    showStatus(`🔈 音声エラー: ${name}`);
+  });
+
+  const tryPlay = () =>
+    audio.play().then(hideStatus, (err) => {
+      console.warn(`sounds.mp3: play() rejected (${err.name}: ${err.message})`);
+      showStatus(`🔈 タップして音を再生 (${err.name})`);
+      throw err;
+    });
+
+  tryPlay().catch(() => {
     // Mobile Safari in particular doesn't always treat "pointerdown" as a
     // qualifying gesture for unlocking audio, so listen for every common
     // gesture type (touch, mouse, keyboard) and let whichever fires first win.
     const gestureEvents = ["pointerdown", "touchend", "click", "keydown"];
     const resume = () => {
       gestureEvents.forEach((type) => document.removeEventListener(type, resume));
-      audio.play().then(() => hint.remove()).catch(() => {});
+      tryPlay().catch(() => {});
     };
     gestureEvents.forEach((type) => document.addEventListener(type, resume, { passive: true }));
   });
