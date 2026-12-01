@@ -49,11 +49,15 @@ async function setupAudio(id) {
     hint.className = "sound-hint";
     hint.textContent = "🔈 タップして音を再生";
     document.body.appendChild(hint);
+    // Mobile Safari in particular doesn't always treat "pointerdown" as a
+    // qualifying gesture for unlocking audio, so listen for every common
+    // gesture type (touch, mouse, keyboard) and let whichever fires first win.
+    const gestureEvents = ["pointerdown", "touchend", "click", "keydown"];
     const resume = () => {
+      gestureEvents.forEach((type) => document.removeEventListener(type, resume));
       audio.play().then(() => hint.remove()).catch(() => {});
     };
-    document.addEventListener("pointerdown", resume, { once: true });
-    document.addEventListener("keydown", resume, { once: true });
+    gestureEvents.forEach((type) => document.addEventListener(type, resume, { passive: true }));
   });
 }
 
