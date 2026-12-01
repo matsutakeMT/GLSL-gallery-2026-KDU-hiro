@@ -20,6 +20,31 @@ function setInfo(info, { title, author, description }) {
   }
 }
 
+// Touch-primary devices (phones/tablets) get the pre-rendered movie instead
+// of a live WebGL render: real-time shader rendering is heavy on phone GPUs
+// and drains battery, while playing an mp4 is cheap hardware video decoding.
+function isMobileLike() {
+  return window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+}
+
+// Resolves with a ready-to-play <video> for docs/movie/<id>.mp4, or null if
+// no movie exists yet for this shader, so the caller can fall back to the
+// live WebGL renderer.
+function loadMobileVideo(id) {
+  return new Promise((resolve) => {
+    const video = document.createElement("video");
+    video.id = "canvas";
+    video.autoplay = true;
+    video.loop = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.setAttribute("playsinline", "");
+    video.addEventListener("loadeddata", () => resolve(video), { once: true });
+    video.addEventListener("error", () => resolve(null), { once: true });
+    video.src = `movie/${encodeURIComponent(id)}.mp4`;
+  });
+}
+
 async function main() {
   const params = getParams();
   const id = params.get("id");
@@ -28,7 +53,7 @@ async function main() {
   // rAF playback, and to hide the back link / caption from the recording.
   const capture = params.has("capture");
   const info = document.getElementById("info");
-  const canvas = document.getElementById("canvas");
+  let canvas = document.getElementById("canvas");
 
   if (capture) document.body.classList.add("capture-mode");
 
@@ -44,6 +69,18 @@ async function main() {
   }
   const meta = await shaderJsonRes.json();
 
+  setInfo(info, { title: meta.title || id, author: meta.author, description: meta.description });
+
+  if (!capture && isMobileLike()) {
+    const video = await loadMobileVideo(id);
+    if (video) {
+      canvas.replaceWith(video);
+      video.play().catch(() => {});
+      return;
+    }
+    // no movie generated for this shader yet — fall back to the live renderer below.
+  }
+
   const imagePath = meta.buffers?.image || "image.glsl";
   const glslRes = await fetch(`shaders/${id}/${imagePath}`, { cache: "no-store" });
   if (!glslRes.ok) {
@@ -51,8 +88,6 @@ async function main() {
     return;
   }
   const source = await glslRes.text();
-
-  setInfo(info, { title: meta.title || id, author: meta.author, description: meta.description });
 
   const renderer = createRenderer(canvas, source, { pixelRatio: capture ? 1 : window.devicePixelRatio || 1 });
   window.__renderer = renderer;
