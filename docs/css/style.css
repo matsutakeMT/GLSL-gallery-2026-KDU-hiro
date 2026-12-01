@@ -168,3 +168,24 @@ body.capture-mode .back,
 body.capture-mode .info {
   display: none;
 }
+
+/* js/view.js shows this when shaders/<id>/sounds.mp3 exists but the browser
+   blocked autoplay-with-sound (no user gesture yet) — without it the audio
+   just silently never starts and there's nothing on screen to explain why. */
+.sound-hint {
+  position: fixed;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  right: max(12px, env(safe-area-inset-right));
+  color: var(--fg);
+  background: rgba(0, 0, 0, 0.5);
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  pointer-events: none;
+  animation: sound-hint-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes sound-hint-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}

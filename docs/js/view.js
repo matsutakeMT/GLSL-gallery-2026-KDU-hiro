@@ -42,7 +42,16 @@ async function setupAudio(id) {
   const audio = new Audio(src);
   audio.loop = true;
   audio.play().catch(() => {
-    const resume = () => audio.play().catch(() => {});
+    // Autoplay-with-sound is blocked until the page sees a user gesture, so
+    // without a visible cue the audio just silently never starts. Show a
+    // hint and remove it once playback actually begins.
+    const hint = document.createElement("div");
+    hint.className = "sound-hint";
+    hint.textContent = "🔈 タップして音を再生";
+    document.body.appendChild(hint);
+    const resume = () => {
+      audio.play().then(() => hint.remove()).catch(() => {});
+    };
     document.addEventListener("pointerdown", resume, { once: true });
     document.addEventListener("keydown", resume, { once: true });
   });
