@@ -1,0 +1,117 @@
+// --- TGIF! Golden Sky & Coins Sound Shader (Shadertoy Sound Tab) ---
+const float TAU = 6.28318530718;
+
+float midi2freq(float m) {
+    return 440.0 * pow(2.0, (m - 69.0) / 12.0);
+}
+
+float hash1(float p) {
+    p = fract(p * 0.1031);
+    p *= p + 33.33;
+    p *= p + p;
+    return fract(p);
+}
+
+// 金属的な輝きを持つベル・コイン音（FM合成）
+float metallicBell(float t, float freq, float decay) {
+    if (t < 0.0) return 0.0;
+    float env = exp(-t * decay) * smoothstep(0.0, 0.003, t);
+    float modEnv = exp(-t * (decay * 2.2));
+    // 非整数比の変調でコインや金塊特有の硬質な倍音を作る
+    float modSig = sin(TAU * freq * 3.5 * t) * 1.4 * modEnv;
+    float car = sin(TAU * freq * t + modSig);
+    float shimmer = sin(TAU * freq * 2.0 * t) * 0.35 * exp(-t * decay * 1.5);
+    return (car + shimmer) * env;
+}
+
+// 4小節ループのコード進行（Fmaj7 -> G6 -> Em7 -> Am7）
+vec4 getChord(int bar) {
+    if (bar == 0) return vec4(53.0, 57.0, 60.0, 64.0); // F3, A3, C4, E4
+    if (bar == 1) return vec4(55.0, 59.0, 62.0, 64.0); // G3, B3, D4, E4
+    if (bar == 2) return vec4(52.0, 55.0, 59.0, 62.0); // E3, G3, B3, D4
+    return               vec4(57.0, 60.0, 64.0, 67.0); // A3, C4, E4, G4
+}
+
+float getChordNote(vec4 c, int idx) {
+    if (idx == 0) return c.x;
+    if (idx == 1) return c.y;
+    if (idx == 2) return c.z;
+    return c.w;
+}
+
+float getBassNote(int bar) {
+    if (bar == 0) return 41.0; // F2
+    if (bar == 1) return 43.0; // G2
+    if (bar == 2) return 40.0; // E2
+    return               45.0; // A2
+}
+
+vec2 mainSound(int samp, float time) {
+    // BPM 120（1拍 = 0.5秒, 1小節 = 2.0秒）
+    float beatLen = 0.5;
+    float barLen  = 2.0;
+
+    float beatT = mod(time, beatLen);
+    int bar     = int(mod(floor(time / barLen), 4.0));
+    vec4 chord  = getChord(bar);
+
+    // キックに合わせたサイドチェイン風のうねり
+    float sidechain = smoothstep(0.0, 0.16, beatT);
+
+    // 1. 四つ打ちキック
+    float kickPhase = 48.0 * beatT + (130.0 / 34.0) * (1.0 - exp(-34.0 * beatT));
+    float kick = sin(TAU * kickPhase) * exp(-beatT * 9.5) * smoothstep(0.0, 0.003, beatT);
+
+    // 2. 裏拍ハイハット（1次差分で高域を強調）
+    float hatT = mod(time + 0.25, 0.5);
+    float noise = hash1(float(samp)) - hash1(float(samp - 1));
+    float hihat = noise * exp(-hatT * 42.0) * 0.18;
+
+    // 3. オクターブ・ベース
+    float eighthIdx = floor(mod(time / 0.25, 2.0));
+    float eighthT   = mod(time, 0.25);
+    float bassMidi  = getBassNote(bar) + (eighthIdx > 0.5 ? 12.0 : 0.0);
+    float bassFreq  = midi2freq(bassMidi);
+    float bassEnv   = exp(-eighthT * 6.5) * smoothstep(0.0, 0.005, eighthT);
+    float bass      = (sin(TAU * bassFreq * time) + 0.35 * sin(TAU * bassFreq * 2.0 * time))
+                      * bassEnv * (0.45 + 0.55 * sidechain);
+
+    // 4. 黄金の空の広がり（デチューン・ステレオパッド）
+    vec2 pad = vec2(0.0);
+    for (int i = 0; i < 4; i++) {
+        float f = midi2freq(getChordNote(chord, i));
+        float detune = 0.003 * float(i + 1);
+        pad.x += sin(TAU * f * (1.0 - detune) * time) + 0.2 * sin(TAU * f * 2.0 * time);
+        pad.y += sin(TAU * f * (1.0 + detune) * time) + 0.2 * sin(TAU * f * 2.0 * time);
+    }
+    pad *= 0.075 * (0.45 + 0.55 * sidechain);
+
+    // 5. きらめく上昇アルペジオ（16分音符）
+    float stepLen = 0.125;
+    float stepIdx = floor(time / stepLen);
+    float stepT   = mod(time, stepLen);
+    int arpIdx    = int(mod(stepIdx, 4.0));
+    float octUp   = mod(floor(stepIdx / 4.0), 2.0) * 12.0;
+
+    float arpMidi = getChordNote(chord, arpIdx) + 12.0 + octUp;
+    float arpSig  = metallicBell(stepT, midi2freq(arpMidi), 14.0) * 0.14;
+    float arpPan  = sin(stepIdx * 1.1) * 0.65;
+    vec2 arp      = arpSig * vec2(0.5 - arpPan * 0.5, 0.5 + arpPan * 0.5);
+
+    // 6. 舞い上がるコインのランダムな高音きらめき
+    float coinSlot = floor(time / 0.375);
+    float coinT    = mod(time, 0.375);
+    float coinRnd  = hash1(coinSlot * 17.31);
+    vec2 coin      = vec2(0.0);
+    if (coinRnd > 0.35) {
+        int cNoteIdx = int(mod(floor(coinRnd * 10.0), 4.0));
+        float coinFreq = midi2freq(getChordNote(chord, cNoteIdx) + 24.0);
+        float cSig = metallicBell(coinT, coinFreq, 7.5) * 0.11;
+        float cPan = (hash1(coinSlot * 43.17) * 2.0 - 1.0) * 0.85;
+        coin = cSig * vec2(0.5 - cPan * 0.5, 0.5 + cPan * 0.5);
+    }
+
+    // ミックスと音割れ防止
+    vec2 mixSig = vec2(kick * 0.38 + bass * 0.26 + hihat) + pad + arp + coin;
+    return tanh(mixSig * 1.15);
+}
