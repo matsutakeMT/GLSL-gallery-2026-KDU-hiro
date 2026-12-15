@@ -103,14 +103,20 @@ async function main() {
 }
 
 async function renderThumb(page, port, shader) {
-  const url = `http://127.0.0.1:${port}/view.html?id=${encodeURIComponent(shader.id)}`;
+  // &noaudio=1: a headless screenshot run has no user gesture to unlock
+  // sounds.mp3 playback anyway, and for a large audio file the attempted
+  // download alone can keep the page busy long enough to blow past
+  // networkidle0, timing out the whole thumbnail.
+  const url = `http://127.0.0.1:${port}/view.html?id=${encodeURIComponent(shader.id)}&noaudio=1`;
   await page.goto(url, { waitUntil: "networkidle0" });
   await new Promise((r) => setTimeout(r, SETTLE_MS));
 
-  // Hide the viewer's UI chrome (back link, info box) so the thumbnail
-  // shows only the rendered shader.
+  // Hide the viewer's UI chrome (back link, info box, and the "tap to play
+  // sound" hint that js/view.js shows when autoplay-with-sound is blocked,
+  // which it always is in this headless, gesture-less browser) so the
+  // thumbnail shows only the rendered shader.
   await page.evaluate(() => {
-    document.querySelectorAll(".viewer .back, .viewer .info").forEach((el) => {
+    document.querySelectorAll(".viewer .back, .viewer .info, .sound-hint").forEach((el) => {
       el.style.display = "none";
     });
   });

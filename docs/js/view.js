@@ -128,6 +128,13 @@ async function main() {
   // frame-by-frame (via window.__renderer.renderOnce) instead of free-running
   // rAF playback, and to hide the back link / caption from the recording.
   const capture = params.has("capture");
+  // ?noaudio=1 is used by scripts/build-thumbs.mjs (and implied by capture):
+  // a headless screenshot/recording run never has a user gesture to unlock
+  // playback, so sounds.mp3 would just sit there failing to play anyway —
+  // and for a large file, the attempted download alone can keep the page's
+  // network busy long enough to blow past build-thumbs.mjs's navigation
+  // timeout. Skip it outright instead.
+  const noAudio = capture || params.has("noaudio");
   const info = document.getElementById("info");
   let canvas = document.getElementById("canvas");
 
@@ -147,7 +154,7 @@ async function main() {
 
   setInfo(info, { title: meta.title || id, author: meta.author, description: meta.description });
 
-  if (!capture) setupAudio(id);
+  if (!noAudio) setupAudio(id);
 
   if (!capture && isMobileLike()) {
     const video = await loadMobileVideo(id);
