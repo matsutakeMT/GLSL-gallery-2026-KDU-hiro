@@ -63,7 +63,12 @@ async function setupAudio(id) {
   try {
     res = await fetch(src, { method: "HEAD", cache: "no-store" });
   } catch (err) {
+    // Unlike a 404 (which just means "no sounds.mp3 for this shader" and is
+    // expected), a thrown fetch means the request never got a response at
+    // all — CORS, mixed content (https page / http asset), DNS, a refused
+    // connection, etc. That's always a real problem worth surfacing.
     console.warn(`sounds.mp3: HEAD request failed (${err.message})`);
+    showStatus(`🔈 音声取得エラー: ${err.message}`);
     return;
   }
   if (!res.ok) {
